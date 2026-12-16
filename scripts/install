@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -euo pipefail
+HERE=$(cd "$(dirname "$0")/.." && pwd)
+BIN=$HERE/target/release/max-mcp
+[[ -x $BIN ]] || { echo "Build first with scripts/update" >&2; exit 1; }
+umask 077
+CONF=${XDG_CONFIG_HOME:-$HOME/.config}/max-mcp
+mkdir -p "$CONF" "$HOME/Downloads/max-mcp/outbox"
+chmod 700 "$CONF" "$HOME/Downloads/max-mcp" "$HOME/Downloads/max-mcp/outbox"
+exec 9>"$CONF/install.lock"
+flock 9
+for role in full readonly; do
+  file=$CONF/token-$role
+  if [[ ! -e $file && ! -L $file ]]; then
+    tmp=$(mktemp "$CONF/.new.XXXXXXXX")
+    "$BIN" token new "$role" >"$tmp"
+    mv -T "$tmp" "$file"
+  fi
+  "$BIN" token print-json "$file" >/dev/null
+done
+echo "Installed tokens in $CONF"

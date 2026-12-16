@@ -1,0 +1,17 @@
+#!/bin/sh
+set -eu
+umask 077
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+export MAX_PROFILE=xhns-rust
+export MAX_LOG_CONTENT=false MAX_LOG_PYMAX_DEBUG=false MAX_LOG_LEVEL=WARNING
+export MAX_READ_ONLY=false
+export MAX_WRITE_CHATS='*'
+export MAX_UPLOAD_DIR="$HOME/Downloads/max-mcp/outbox"
+mkdir -p "$MAX_UPLOAD_DIR"
+case "${1-}" in
+  serve) shift; set -- serve --transport stdio "$@" ;;
+  login) shift; set -- login "$@" ;;
+  status) shift; set -- status "$@" ;;
+  *) echo 'Usage: adapter serve | login qr | status' >&2; exit 2 ;;
+esac
+exec "$root/adapter/.venv/bin/python" "$root/adapter/album.py" "$@"

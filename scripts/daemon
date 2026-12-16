@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+set -euo pipefail
+HERE=$(cd "$(dirname "$0")/.." && pwd)
+BIN=$HERE/target/release/max-mcp
+DATA=${XDG_DATA_HOME:-$HOME/.local/share}/max-mcp
+PIDFILE=$DATA/daemon.pid
+LOG=$DATA/daemon.log
+LOCK=$DATA/daemon.lock
+cd "$HERE"
+umask 077
+mkdir -p "$DATA"; chmod 700 "$DATA"
+exec 9>"$LOCK"
+flock -w 45 9 || exit 1
+running_pid() {
+  local pid exe
+  [[ -r $PIDFILE ]] || return 1
+  read -r pid < "$PIDFILE"
+  [[ $pid =~ ^[0-9]+$ ]] || return 1
+  kill -0 "$pid" 2>/dev/null || return 1
+  exe=$(readlink "/proc/$pid/exe" 2>/dev/null) || return 1
+  [[ $exe == "$BIN" || $exe == "$BIN (deleted)" ]] || return 1
+  [[ $(tr '\0' ' ' <"/proc/$pid/cmdline") == *" serve"* ]] || return 1
+  printf '%s\n' "$pid"
+}
+start() {
+  [[ -x $BIN ]] || { echo "Build first with scripts/update" >&2; return 1; }
+  if p=$(running_pid); then echo "already running (pid $p)"; return; fi
+  umask 077
+  nohup setsid "$BIN" serve 9>&- >>"$LOG" 2>&1 </dev/null &
+  p=$!; printf '%s\n' "$p" >"$PIDFILE"
+  for _ in {1..120}; do
+    if ! kill -0 "$p" 2>/dev/null; then
+      rm -f "$PIDFILE"; echo "startup failed, see $LOG" >&2; return 1
+    fi
+    if [[ $(curl --noproxy '*' -s --max-time 1 -o /dev/null -w '%{http_code}' http://127.0.0.1:8739/mcp || true) == 401 ]] && running_pid >/dev/null; then
+      echo "started (pid $p)"; return
+    fi
+    sleep .25
+  done
+  echo "startup still pending, see $LOG" >&2; return 1
+}
+stop() {
+  if ! p=$(running_pid); then rm -f "$PIDFILE"; echo "not running"; return; fi
+  kill -TERM "$p"
+  for _ in {1..60}; do
+    if ! running_pid >/dev/null; then rm -f "$PIDFILE"; echo stopped; return; fi
+    sleep .5
+  done
+  echo "shutdown timed out (pid $p)" >&2; return 1
+}
+case "${1:-status}" in
+ start) start;; stop) stop;; restart) stop; start;; status) running_pid || { echo "not running"; exit 1; };; *) echo "usage: $0 start|stop|restart|status" >&2; exit 2;;
+esac

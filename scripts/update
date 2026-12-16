@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+HERE=$(cd "$(dirname "$0")/.." && pwd)
+cd "$HERE"
+uv sync --project adapter --locked --no-dev --python 3.12
+export PATH="$(dirname "$(rustup which --toolchain stable rustc)"):$PATH"
+scripts/check
+cargo build --release --locked
+echo "Build complete. To roll back, check out the previous git revision and run scripts/update again."

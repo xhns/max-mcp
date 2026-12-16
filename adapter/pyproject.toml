@@ -1,0 +1,5 @@
+[project]
+name = "max-mcp-adapter"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["max-mcp-server @ git+https://github.com/artgas1/max-mcp-server.git@959c045d575ed464e3155f13db11478c8ccee3d8"]

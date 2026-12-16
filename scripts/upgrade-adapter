@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Maintainer workflow. Try a reviewed upstream commit without touching the live venv.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+[[ ${1:-} =~ ^[0-9a-f]{40}$ ]] || { echo "usage: scripts/upgrade-adapter COMMIT_SHA" >&2; exit 2; }
+git diff --quiet HEAD -- adapter/pyproject.toml adapter/uv.lock || { echo "Commit adapter pin changes first." >&2; exit 1; }
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+mkdir "$tmp/adapter"
+cp adapter/{*.py,pyproject.toml,uv.lock} "$tmp/adapter/"
+sed -i -E "s|(max-mcp-server.git@)[0-9a-f]{40}|\\1$1|" "$tmp/adapter/pyproject.toml"
+uv lock --project "$tmp/adapter" --python 3.12
+uv sync --project "$tmp/adapter" --locked --no-dev --python 3.12
+(cd "$tmp/adapter" && .venv/bin/python -m unittest test_album)
+export PATH="$(dirname "$(rustup which --toolchain stable rustc)"):$PATH"
+MAX_MCP_TEST_ROOT="$tmp" cargo test --locked adapter_contract -- --ignored
+cp "$tmp"/adapter/{pyproject.toml,uv.lock} adapter/
+echo "Candidate pin ready. Review git diff, then run scripts/update, scripts/check and restart."

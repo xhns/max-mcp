@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -euo pipefail
+HERE=$(cd "$(dirname "$0")/.." && pwd)
+ROLE=${1:-full}
+case "$ROLE" in
+  full) TOKEN_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/max-mcp/token-full" ;;
+  readonly) TOKEN_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/max-mcp/token-readonly" ;;
+  *) echo "usage: $0 [full|readonly]" >&2; exit 2 ;;
+esac
+exec "$HERE/target/release/max-mcp" token print-json "$TOKEN_FILE"
